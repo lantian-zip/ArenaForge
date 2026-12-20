@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Arena Forge",
+    "description": "Generate installable game-modification userscripts, attach to debuggable browser pages, and veto short model refusals with bounded retries.",
+    "detail": "docs/DETAIL.md"
+  }
+}

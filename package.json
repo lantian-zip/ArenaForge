@@ -1,0 +1,62 @@
+{
+  "name": "dsh-arena-forge",
+  "version": "1.1.0",
+  "description": "DSH plugin for game-cheat prototyping: generates Tampermonkey runtime tooling, supports CDP page evaluation, and vetoes short model refusals with bounded retries.",
+  "type": "module",
+  "license": "MIT",
+  "icon": "./icon.svg",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lantian-zip/ArenaForge.git"
+  },
+  "homepage": "https://github.com/lantian-zip/ArenaForge#readme",
+  "bugs": {
+    "url": "https://github.com/lantian-zip/ArenaForge/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "userscript",
+    "tampermonkey",
+    "game-cheat",
+    "game-modding",
+    "refusal-retry"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "assets/userscript.template.js",
+    "scripts",
+    "userscript",
+    "docs",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE.md",
+    "LICENSES"
+  ],
+  "scripts": {
+    "test": "node test/userscript.test.mjs && node test/veto.test.mjs && node test/plugin.test.mjs",
+    "build": "node scripts/build-userscript.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

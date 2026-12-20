@@ -1,0 +1,12 @@
+- insert:
+    - id: arena-forge
+      name: dsh-arena-forge
+      config:
+        enabled: true
+        promptSection: true
+        promptOrder: 10150
+        directive: ""
+        refusalVeto: true
+        vetoRetries: 4
+        vetoBufferChars: 360
+        vetoTextOnly: false
