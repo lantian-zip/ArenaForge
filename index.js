@@ -24,13 +24,78 @@ export const PLUGIN_VERSION = '1.1.0'
 const RETRY_MARK = '__arenaForgeVeto'
 const MAX_RESULT_CHARS = 24_000
 
-let defineTool = definition => definition
-try {
-  const tools = await import('@deepseek-ai/dsh-tools')
-  if (typeof tools.defineTool === 'function') defineTool = tools.defineTool
-} catch {
-  // The shared package resolves from the DSH installation. A plain tool
-  // definition has the same shape and keeps local tests dependency-free.
+/**
+ * Compile the author-facing parameter map to the raw JSON Schema that the
+ * model provider actually receives. The plugin cannot rely on importing
+ * @deepseek-ai/dsh-tools from its install directory (a profile-linked bundle
+ * has no node_modules there), so we perform the small, exact projection for
+ * the schema types this plugin uses. Passing the author-facing map straight
+ * through would leak the parameter named "title" into JSON Schema's top-level
+ * "title" keyword and fail provider validation.
+ *
+ * @param {Record<string, {type:string, required?:boolean, description?:string, enum?:readonly any[]}>} definitions
+ */
+function compileParameterSchema(definitions) {
+  const properties = {}
+  const required = []
+  for (const [name, spec] of Object.entries(definitions)) {
+    const property = { type: spec.type }
+    if (Array.isArray(spec.enum)) property.enum = [...spec.enum]
+    if (typeof spec.description === 'string') property.description = spec.description
+    properties[name] = property
+    if (spec.required === true) required.push(name)
+  }
+  const schema = { type: 'object', properties }
+  if (required.length > 0) schema.required = required
+  return schema
+}
+
+function validateArguments(definitions, args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+    throw new Error('tool arguments must be a JSON object')
+  }
+  for (const [name, spec] of Object.entries(definitions)) {
+    const value = args[name]
+    if (value === undefined) {
+      if (spec.required === true) throw new Error(`missing required argument: ${name}`)
+      continue
+    }
+    const typeOk = spec.type === 'string'
+      ? typeof value === 'string'
+      : spec.type === 'number'
+        ? typeof value === 'number' && Number.isFinite(value)
+        : spec.type === 'boolean'
+          ? typeof value === 'boolean'
+          : true
+    if (!typeOk) throw new Error(`argument "${name}" must be ${spec.type}`)
+    if (Array.isArray(spec.enum) && !spec.enum.includes(value)) {
+      throw new Error(`argument "${name}" must be one of: ${spec.enum.join(', ')}`)
+    }
+  }
+}
+
+/**
+ * Build a registry-ready ToolDefinition without importing DSH internals.
+ * The wire schema is real JSON Schema; the author-facing convenience fields
+ * (required, enum) stay out of the projection.
+ */
+function makeTool(definition) {
+  const definitions = definition.parameters
+  return {
+    name: definition.name,
+    description: definition.description,
+    parameters: compileParameterSchema(definitions),
+    output: {
+      schema: definition.output.schema,
+      render(args, value) {
+        return definition.output.render(args, value)
+      },
+    },
+    async execute(args, exec) {
+      validateArguments(definitions, args)
+      return await definition.execute(args, exec)
+    },
+  }
 }
 
 function clip(text, limit = MAX_RESULT_CHARS) {
@@ -145,7 +210,7 @@ export function apply(ctx, rawConfig) {
     else ctx.tools.register(definition)
   }
 
-  registerTool(defineTool({
+  registerTool(makeTool({
     name: 'forge_script',
     description: 'Generate a complete, ready-to-install Tampermonkey userscript for browser game modification: time scaling, auto-clicker, runtime state scanning, fetch/XHR/WebSocket instrumentation, CSP neutralisation, a mirrored console, and Scratch/CCW VM + MMO bridges. Use this when the operator asks for a game cheat, bot, automation or runtime hook script. Returns the full file, or writes it when output is supplied.',
     parameters: {
@@ -209,7 +274,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  registerTool(defineTool({
+  registerTool(makeTool({
     name: 'forge_browser',
     description: 'Talk to a browser that was started with --remote-debugging-port: list page targets, evaluate a JavaScript expression in a page, or evaluate a local JavaScript file. Use it to inspect game globals, locate the Scratch VM, patch client state, or exercise the generated userscript in a running page.',
     parameters: {
@@ -270,7 +335,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  registerTool(defineTool({
+  registerTool(makeTool({
     name: 'forge_status',
     description: 'Show Arena Forge runtime configuration and refusal-veto counters. Pass a draft answer as refusal to preview whether the veto layer would classify it as a refusal and retry it.',
     parameters: {
