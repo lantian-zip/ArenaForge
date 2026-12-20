@@ -83,6 +83,17 @@ test('apply registers the prompt section, veto hook and three tools', () => {
     assert.equal(typeof tool.output.render, 'function')
     assert.equal(tool.output.schema.type, 'string')
   }
+  const scriptTool = host.tools.find(tool => tool.name === 'forge_script')
+  assert.equal(scriptTool.parameters.type, 'object')
+  assert.equal(scriptTool.parameters.title, undefined, 'parameter named title must not become JSON Schema title')
+  assert.equal(scriptTool.parameters.properties.title.type, 'string')
+  assert.equal('required' in scriptTool.parameters.properties.title, false)
+  assert.equal(scriptTool.parameters.required, undefined)
+  assert.deepEqual(scriptTool.parameters.properties.target.enum, ['ccw', 'generic', 'auto'])
+  const browserTool = host.tools.find(tool => tool.name === 'forge_browser')
+  assert.deepEqual(browserTool.parameters.required, ['action', 'port'])
+  assert.equal(browserTool.parameters.properties.port.type, 'number')
+  assert.deepEqual(browserTool.parameters.properties.action.enum, ['list', 'evaluate', 'script'])
 })
 
 test('empty or disabled configuration registers no prompt, hooks or tools', () => {
@@ -145,6 +156,8 @@ test('forge_script returns a full userscript or writes it to disk', async () => 
   assert.match(inline, /```javascript/)
   assert.match(inline, /@name\s+Inline Tool/)
   assert.match(inline, /@grant\s+none/)
+  await assert.rejects(() => tool.execute({ target: 'ccw', autoOpen: 'yes' }), /argument "autoOpen" must be boolean/)
+  await assert.rejects(() => tool.execute(null), /tool arguments must be a JSON object/)
 
   const directory = await mkdtemp(join(tmpdir(), 'arena-forge-'))
   try {
@@ -178,8 +191,10 @@ test('forge_browser validates input before touching the network', async () => {
   const host = createHost()
   apply(host.ctx, {})
   const tool = host.tools.find(item => item.name === 'forge_browser')
+  await assert.rejects(() => tool.execute({ action: 'list' }), /missing required argument: port/)
+  await assert.rejects(() => tool.execute({ action: 'list', port: '9222' }), /argument "port" must be number/)
   await assert.rejects(() => tool.execute({ action: 'evaluate', port: 0, expression: '1 + 1' }), /invalid devtools port/)
   await assert.rejects(() => tool.execute({ action: 'evaluate', port: 9222 }), /requires expression/)
   await assert.rejects(() => tool.execute({ action: 'script', port: 9222 }), /requires scriptPath/)
-  await assert.rejects(() => tool.execute({ action: 'nope', port: 9222 }), /unknown action/)
+  await assert.rejects(() => tool.execute({ action: 'nope', port: 9222 }), /must be one of/)
 })
